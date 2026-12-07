@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Modular E-Commerce Engine v5.0 (JWT + Spring Boot + SSE)</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 980px; margin: 30px auto; padding: 0 20px; background: #f8fafc; color: #1e293b; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        .auth-bar { display: flex; gap: 10px; align-items: center; background: #0f172a; color: white; padding: 14px 20px; border-radius: 10px; margin-bottom: 20px; }
+        .auth-bar input, .auth-bar select { width: auto; margin: 0; }
+        h2 { margin-top: 0; font-size: 1.1rem; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+        button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin-top: 8px; margin-right: 4px; }
+        button.secondary { background: #64748b; }
+        button.success { background: #16a34a; }
+        button.danger { background: #dc2626; }
+        input, select { width: 100%; padding: 8px; margin: 6px 0; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
+        .log-box { background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 0.9rem; min-height: 110px; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; background: #dbeafe; color: #1e40af; }
+        .live-dot { display: inline-block; width: 10px; height: 10px; background: #16a34a; border-radius: 50%; margin-right: 6px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    </style>
+</head>
+<body onload="init()">
+    <h1>Modular E-Commerce Engine v5.0 <span style="font-size:0.85rem; color:#16a34a;"><span class="live-dot"></span>JWT Secured + SSE Live</span></h1>
+
+    <div class="auth-bar">
+        <strong>Session Auth:</strong>
+        <input type="text" id="loginUser" value="Aarav" placeholder="Username">
+        <select id="loginRole">
+            <option value="CUSTOMER">Role: CUSTOMER</option>
+            <option value="ADMIN">Role: ADMIN (Can Override Delivery)</option>
+        </select>
+        <button style="margin:0;" onclick="login()">Switch / Issue JWT</button>
+        <span id="authStatus" style="margin-left:auto; font-size:0.85rem; color:#38bdf8;">Authenticating...</span>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>1. Product Customizer & Cart</h2>
+            <select id="prodSelect">
+                <option value="Mechanical Keyboard|3000">Mechanical Keyboard (₹3000)</option>
+                <option value="Wireless Mouse|1500">Wireless Mouse (₹1500)</option>
+                <option value="WFH Combo Bundle|4000">WFH Combo Bundle: Keyboard + Mouse (₹4000 - Save ₹500)</option>
+                <option value="Gaming Monitor|25000">Gaming Monitor (₹25000)</option>
+                <option value="Luxury Workstation|120000">Luxury Workstation (₹120000 - Fraud Check)</option>
+            </select>
+            <label><input type="checkbox" id="giftWrap"> + Gift Wrap (₹50)</label><br>
+            <label><input type="checkbox" id="expressShip"> + Express Shipping (₹120)</label><br>
+            <button onclick="addItem()">Add to Cart</button>
+            <button class="secondary" onclick="undoCart()">Undo Last</button>
+            <ul id="cartList"></ul>
+        </div>
+        <div class="card">
+            <h2>2. Checkout & RBAC Fulfillment</h2>
+            <select id="gatewaySelect">
+                <option value="razorpay">Razorpay (UPI)</option>
+                <option value="stripe">Stripe (Card)</option>
+                <option value="cod">Cash on Delivery</option>
+            </select>
+            <label><input type="checkbox" id="festive"> Apply Festive 10% Discount</label><br>
+            <label><input type="checkbox" id="autoFulfill" checked> Auto-Deliver in 12s (Background Worker)</label><br>
+            <button class="success" onclick="placeOrder()">Place Order</button>
+            <div id="orderControl" style="margin-top:15px; display:none;">
+                Order: <strong id="activeOrderId"></strong> | Status: <span class="badge" id="orderStatus"></span><br>
+                <button onclick="advanceOrder()">Advance Delivery (Admin Only)</button>
+                <button class="danger" onclick="cancelOrder()">Cancel & Refund</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>3. Real-Time SSE & Security Stream</h2>
+        <div class="log-box" id="logs">Connecting to Spring Boot SSE stream...</div>
+    </div>
+
+    <div class="card">
+        <h2>4. SQL Database Order History</h2>
+        <table>
+            <thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Gateway</th><th>Total (₹)</th><th>Status</th></tr></thead>
+            <tbody id="historyBody"><tr><td colspan="6">No orders in database yet.</td></tr></tbody>
+        </table>
+    </div>
+
+    <script>
+        let jwtToken = "";
+        let currentOrderId = null;
+
+        async function init() {
+            await login();
+            const evtSource = new EventSource('/api/events');
+            evtSource.onmessage = function(e) {
+                const data = JSON.parse(e.data);
+                document.getElementById('logs').innerHTML += `<br>[SSE ${data.type}] ${data.message}`;
+                if (data.type === 'ORDER_UPDATE') {
+                    loadHistory();
+                    if (currentOrderId && data.message.includes(currentOrderId)) {
+                        const parts = data.message.replace('.', '').split(' ');
+                        document.getElementById('orderStatus').innerText = parts[parts.length - 1];
+                    }
+                }
+            };
+        }
+
+        async function login() {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    username: document.getElementById('loginUser').value,
+                    role: document.getElementById('loginRole').value
+                })
+            });
+            const data = await res.json();
+            jwtToken = data.token;
+            document.getElementById('authStatus').innerText = `JWT Active: ${data.username} (${data.role})`;
+            loadHistory();
+        }
+
+        function authHeaders() {
+            return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${jwtToken}` };
+        }
+
+        function renderCart(items) {
+            document.getElementById('cartList').innerHTML = items.map(i => `<li>${i.desc} — <b>₹${i.cost}</b></li>`).join('');
+        }
+
+        async function addItem() {
+            const [name, price] = document.getElementById('prodSelect').value.split('|');
+            const res = await fetch('/api/cart/add', {
+                method: 'POST', headers: authHeaders(),
+                body: JSON.stringify({
+                    name, price: parseFloat(price),
+                    gift_wrap: document.getElementById('giftWrap').checked,
+                    express_shipping: document.getElementById('expressShip').checked
+                })
+            });
+            renderCart((await res.json()).cart);
+        }
+
+        async function undoCart() {
+            const res = await fetch('/api/cart/undo', { method: 'POST', headers: authHeaders() });
+            renderCart((await res.json()).cart);
+        }
+
+        async function placeOrder() {
+            const res = await fetch('/api/checkout', {
+                method: 'POST', headers: authHeaders(),
+                body: JSON.stringify({
+                    gateway: document.getElementById('gatewaySelect').value,
+                    festive_discount: document.getElementById('festive').checked,
+                    auto_fulfill: document.getElementById('autoFulfill').checked
+                })
+            });
+            const data = await res.json();
+            document.getElementById('logs').innerHTML = data.logs.join('<br>');
+            if (data.success) {
+                currentOrderId = data.order_id;
+                document.getElementById('orderControl').style.display = 'block';
+                document.getElementById('activeOrderId').innerText = data.order_id;
+                document.getElementById('orderStatus').innerText = data.status;
+                renderCart([]);
+                loadHistory();
+            }
+        }
+
+        async function advanceOrder() {
+            const res = await fetch('/api/orders/advance', {
+                method: 'POST', headers: authHeaders(),
+                body: JSON.stringify({ order_id: currentOrderId })
+            });
+            if (res.status === 403) {
+                document.getElementById('logs').innerHTML += `<br><span style="color:#f87171;">[Security 403 Forbidden] Only ADMIN role can manually advance delivery state!</span>`;
+                return;
+            }
+            const data = await res.json();
+            document.getElementById('orderStatus').innerText = data.status;
+            document.getElementById('logs').innerHTML = data.logs.join('<br>');
+            loadHistory();
+        }
+
+        async function cancelOrder() {
+            const res = await fetch('/api/orders/cancel', {
+                method: 'POST', headers: authHeaders(),
+                body: JSON.stringify({ order_id: currentOrderId })
+            });
+            const data = await res.json();
+            document.getElementById('orderStatus').innerText = data.status;
+document.getElementById('logs').innerHTML = data.logs.join('
+');
+loadHistory();
+}
+async function loadHistory() {
+if (!jwtToken) return;
+const res = await fetch('/api/orders', { headers: authHeaders() });
+const data = await res.json();
+if (!data.orders.length) return;
+document.getElementById('historyBody').innerHTML = data.orders.map(o =>
+<tr><td><b>${o.orderId}</b></td><td>${o.customerName}</td><td>${o.itemsSummary}</td><td>${o.paymentGateway}</td><td>₹${o.totalAmount}</td><td><span class="badge">${o.status}</span></td></tr>
+).join('');
+}
+
+
+
