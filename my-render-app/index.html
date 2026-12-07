@@ -1,20 +1,14 @@
-cat << 'EOF' > index.html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cloud Container & Order Engine (Live)</title>
+  <title>Modular E-Commerce & Container Engine (Live)</title>
   <style>
     * {
       margin: 0;
       padding: 0;
       box-sizing: border-box;
-      -webkit-user-select: none;
-      -moz-user-select: none;
-      -ms-user-select: none;
-      user-select: none;
-      -webkit-user-drag: none;
     }
 
     body {
@@ -23,6 +17,18 @@ cat << 'EOF' > index.html
       color: #111827;
       padding: 2rem;
       line-height: 1.5;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+    }
+
+    /* Keep form controls interactive */
+    input, select, button, label {
+      -webkit-user-select: auto;
+      -moz-user-select: auto;
+      -ms-user-select: auto;
+      user-select: auto;
     }
 
     .wrapper {
@@ -121,11 +127,15 @@ cat << 'EOF' > index.html
       font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
-      transition: opacity 0.15s ease;
+      transition: transform 0.08s ease, opacity 0.15s ease;
     }
 
     button:hover {
-      opacity: 0.9;
+      opacity: 0.92;
+    }
+
+    button:active {
+      transform: scale(0.98);
     }
 
     .btn-primary {
@@ -207,7 +217,7 @@ cat << 'EOF' > index.html
     }
   </style>
 </head>
-<body oncontextmenu="return false;" ondragstart="return false;" onselectstart="return false;">
+<body>
 
   <div class="wrapper">
     <header>
@@ -232,8 +242,8 @@ cat << 'EOF' > index.html
         </div>
 
         <div class="btn-row">
-          <button class="btn-primary" onclick="addToCart()">Add to Cart (Execute Command)</button>
-          <button class="btn-secondary" onclick="undoLast()">Undo Last (Command Undo)</button>
+          <button type="button" id="addBtn" class="btn-primary">Add to Cart (Execute Command)</button>
+          <button type="button" id="undoBtn" class="btn-secondary">Undo Last (Command Undo)</button>
         </div>
         <p class="hint" id="cartSummary">Current Cart: 0 items | Subtotal: ₹0</p>
       </div>
@@ -248,7 +258,7 @@ cat << 'EOF' > index.html
         </div>
 
         <div class="btn-row">
-          <button class="btn-success" onclick="placeOrder()">Place Order via Facade</button>
+          <button type="button" id="checkoutBtn" class="btn-success">Place Order via Facade</button>
         </div>
 
         <p class="hint">
@@ -260,7 +270,7 @@ cat << 'EOF' > index.html
     <!-- Module 3 -->
     <div class="card">
       <h2>3. Live Pattern Execution Logs</h2>
-      <div class="terminal" id="logBox">Waiting for actions...</div>
+      <div class="terminal" id="logBox">Engine initialized. Ready for actions...</div>
     </div>
 
     <!-- Module 4 -->
@@ -287,123 +297,116 @@ cat << 'EOF' > index.html
   </div>
 
   <script>
-    let cart = [];
-    let orders = [];
-    let orderCounter = 1001;
-    const states = ["PLACED", "PACKED", "SHIPPED", "DELIVERED"];
+    document.addEventListener("DOMContentLoaded", function () {
+      let cart = [];
+      let orders = [];
+      let orderCounter = 1001;
+      const states = ["PLACED", "PACKED", "SHIPPED", "DELIVERED"];
 
-    function writeLog(msg) {
-      const box = document.getElementById("logBox");
-      const time = new Date().toLocaleTimeString();
-      if (box.textContent === "Waiting for actions...") {
-        box.textContent = `[${time}] ${msg}`;
-      } else {
-        box.textContent += `\n[${time}] ${msg}`;
-      }
-      box.scrollTop = box.scrollHeight;
-    }
+      const logBox = document.getElementById("logBox");
+      const cartSummary = document.getElementById("cartSummary");
+      const orderTableBody = document.getElementById("orderTableBody");
 
-    function updateCartUI() {
-      const total = cart.reduce((sum, item) => sum + item.price, 0);
-      document.getElementById("cartSummary").textContent =
-        `Current Cart: ${cart.length} item(s) | Subtotal: ₹${total}`;
-    }
-
-    function addToCart() {
-      const [name, baseStr] = document.getElementById("productSelect").value.split("|");
-      let price = parseInt(baseStr, 10);
-      let tags = [];
-
-      if (document.getElementById("giftWrap").checked) {
-        price += 50;
-        tags.push("Gift Wrap");
-      }
-      if (document.getElementById("expressShip").checked) {
-        price += 120;
-        tags.push("Express");
+      function writeLog(msg) {
+        const time = new Date().toLocaleTimeString();
+        logBox.textContent += `\n[${time}] ${msg}`;
+        logBox.scrollTop = logBox.scrollHeight;
       }
 
-      const label = tags.length ? `${name} [${tags.join(" + ")}]` : name;
-      cart.push({ label, price });
-      updateCartUI();
-      writeLog(`COMMAND EXECUTED: Added "${label}" (₹${price}) to cart.`);
-    }
-
-    function undoLast() {
-      if (cart.length === 0) {
-        writeLog("COMMAND UNDO: Nothing to undo—cart is already empty.");
-        return;
-      }
-      const removed = cart.pop();
-      updateCartUI();
-      writeLog(`COMMAND UNDO: Reverted "${removed.label}" (₹${removed.price}).`);
-    }
-
-    function placeOrder() {
-      if (cart.length === 0) {
-        writeLog("FACADE BLOCKED: Add at least one item to the cart before placing an order.");
-        return;
+      function updateCartUI() {
+        const total = cart.reduce((sum, item) => sum + item.price, 0);
+        cartSummary.textContent = `Current Cart: ${cart.length} item(s) | Subtotal: ₹${total}`;
       }
 
-      const customer = document.getElementById("customerName").value.trim() || "Guest";
-      const hasDiscount = document.getElementById("festiveDiscount").checked;
-      let subtotal = cart.reduce((sum, item) => sum + item.price, 0);
-      let finalTotal = hasDiscount ? Math.round(subtotal * 0.9) : subtotal;
+      document.getElementById("addBtn").addEventListener("click", function () {
+        const [name, baseStr] = document.getElementById("productSelect").value.split("|");
+        let price = parseInt(baseStr, 10);
+        let tags = [];
 
-      const order = {
-        id: `ORD-${orderCounter++}`,
-        customer,
-        items: cart.map(i => i.label).join(", "),
-        total: finalTotal,
-        stateIndex: 0
-      };
+        if (document.getElementById("giftWrap").checked) {
+          price += 50;
+          tags.push("Gift Wrap");
+        }
+        if (document.getElementById("expressShip").checked) {
+          price += 120;
+          tags.push("Express");
+        }
 
-      orders.push(order);
-      writeLog(`FACADE CHECKOUT: Built ${order.id} for ${customer} | Total: ₹${finalTotal}${hasDiscount ? " (10% Strategy Applied)" : ""}.`);
-      writeLog(`OBSERVER NOTIFIED: ${order.id} entered state [${states[0]}].`);
+        const label = tags.length ? `${name} [${tags.join(" + ")}]` : name;
+        cart.push({ label, price });
+        updateCartUI();
+        writeLog(`COMMAND EXECUTED: Added "${label}" (₹${price}) to cart.`);
+      });
 
-      cart = [];
-      updateCartUI();
-      renderOrders();
-    }
+      document.getElementById("undoBtn").addEventListener("click", function () {
+        if (cart.length === 0) {
+          writeLog("COMMAND UNDO: Nothing to undo—cart is already empty.");
+          return;
+        }
+        const removed = cart.pop();
+        updateCartUI();
+        writeLog(`COMMAND UNDO: Reverted "${removed.label}" (₹${removed.price}).`);
+      });
 
-    function advanceState(index) {
-      const order = orders[index];
-      if (order.stateIndex < states.length - 1) {
-        order.stateIndex++;
-        writeLog(`STATE TRANSITION: ${order.id} moved to [${states[order.stateIndex]}] → Observer updated UI.`);
-        renderOrders();
-      }
-    }
+      document.getElementById("checkoutBtn").addEventListener("click", function () {
+        if (cart.length === 0) {
+          writeLog("FACADE BLOCKED: Add at least one item to the cart before placing an order.");
+          return;
+        }
 
+        const customer = document.getElementById("customerName").value.trim() || "Guest";
+        const hasDiscount = document.getElementById("festiveDiscount").checked;
+        let subtotal = cart.reduce((sum, item) => sum + item.price, 0);
+        let finalTotal = hasDiscount ? Math.round(subtotal * 0.9) : subtotal;
 
+        const order = {
+          id: `ORD-${orderCounter++}`,
+          customer,
+          items: cart.map(i => i.label).join(", "),
+          total: finalTotal,
+          stateIndex: 0
+        };
+
+orders.push(order);
+writeLog(FACADE CHECKOUT: Built ${order.id} for ${customer} | Total: ₹${finalTotal}${hasDiscount ? " (10% Strategy Applied)" : ""}.);
+writeLog(OBSERVER NOTIFIED: ${order.id} entered state [${states[0]}].);
+cart = [];
+updateCartUI();
+renderOrders();
+});
 function renderOrders() {
-const tbody = document.getElementById("orderTableBody");
 if (orders.length === 0) {
-tbody.innerHTML = <tr><td colspan="6" class="empty-row">No orders placed yet.</td></tr>;
+orderTableBody.innerHTML = <tr><td colspan="6" class="empty-row">No orders placed yet.</td></tr>;
 return;
 }
-tbody.innerHTML = orders.map((o, idx) => {
+orderTableBody.innerHTML = orders.map((o, idx) => {
 const currentState = states[o.stateIndex];
 const isDone = o.stateIndex === states.length - 1;
 return `
 ${o.id}
 ${o.customer}${o.items}₹${o.total}${currentState}{isDone
 ? `<span style="color:#16a34a;font-weight:600;">Completed</span>`
-: `<button class="btn-sm" onclick="advanceState({idx})">Next State →`
+: `<button type="button" class="btn-sm next-state-btn" data-index="{idx}">Next State →`
 }`;
 }).join("");
+document.querySelectorAll(".next-state-btn").forEach(btn => {
+btn.addEventListener("click", function () {
+const idx = parseInt(this.getAttribute("data-index"), 10);
+const order = orders[idx];
+if (order && order.stateIndex < states.length - 1) {
+order.stateIndex++;
+writeLog(STATE TRANSITION: ${order.id} moved to [${states[order.stateIndex]}] → Observer updated UI.);
+renderOrders();
 }
-// Security locks against right-click, drag, selection, and inspect shortcuts
+});
+});
+}
+// Block right-click, dragging, and text selection outside inputs
 document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("dragstart", e => e.preventDefault());
-document.addEventListener("selectstart", e => e.preventDefault());
-document.addEventListener("keydown", e => {
-if (
-(e.ctrlKey && ["c", "u", "s", "a", "p"].includes(e.key.toLowerCase())) ||
-(e.ctrlKey && e.shiftKey && ["i", "j", "c"].includes(e.key.toLowerCase())) ||
-e.key === "F12"
-) {
+document.addEventListener("selectstart", e => {
+if (!["INPUT", "TEXTAREA"].includes(e.target.tagName)) {
 e.preventDefault();
 }
+});
 });
