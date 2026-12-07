@@ -1,89 +1,97 @@
-# Modular E-Commerce & Order Processing Engine
+# Modular E-Commerce & Container Engine
 
-A lightweight, extensible e-commerce backend and interactive order-processing dashboard built in pure **Java** with **zero external dependencies**. Engineered around **MVC architecture** and **Gang of Four (GoF) Design Patterns**, the system decouples product customization, cart operations, fraud validation, dynamic pricing, payment gateways, and order lifecycle notifications so new business rules can be plugged in without modifying core checkout code.
+[![Live Demo](https://shields.io)](https://onrender.com)
+[![Docker Hub](https://shields.io)](https://docker.com)
+[![CI/CD](https://shields.io)](#devops--cicd-pipeline)
+
+An interactive, cloud-deployed **E-Commerce Order Processing Engine** engineered to demonstrate core **Software Design Patterns** in real time, backed by a fully automated **Docker + GitHub Actions + Render** CI/CD delivery pipeline.
+
+**Live Application:** [https://onrender.com](https://onrender.com)  
+*(Note: Hosted on Render's Free Tier—if inactive for 15+ minutes, the initial load may take ~30–50 seconds while the container wakes up.)*
 
 ---
 
 ## Key Features
 
-- **Dynamic Product Add-Ons:** Stack optional services (Gift Wrap, Express Shipping) onto base products at runtime without subclass explosion.
-- **Undoable Shopping Cart:** Encapsulates cart mutations as reversible command objects with a full action history stack.
-- **Pluggable Validation Pipeline:** Sequential pre-checkout checks for inventory availability and high-value fraud detection (`> ₹1,00,000`).
-- **Runtime Pricing Engine:** Swap promotional discount rules (e.g., Festive 10% Off, Standard Pricing) dynamically at checkout.
-- **Gateway-Agnostic Payments:** Unified payment interface backed by an adapter layer for external payment SDKs (Razorpay UPI).
-- **Event-Driven Order Lifecycle:** Strict finite-state transitions (`PENDING` → `SHIPPED` → `DELIVERED`) with automated subscriber alerts.
-- **Embedded Web Dashboard & Live Execution Console:** Zero-dependency HTTP server (`com.sun.net.httpserver`) serving an interactive UI and real-time event logs.
+- **Real-Time Design Pattern Sandbox:** Visualizes how Creational, Structural, and Behavioral patterns interact during a live e-commerce checkout flow.
+- **Live Pattern Execution Terminal:** Timestamped console output tracking every command execution, undo operation, discount strategy, and state transition.
+- **Interactive Order State Machine:** Step-by-step lifecycle management (`PLACED` → `PACKED` → `SHIPPED` → `DELIVERED`) with instant UI observer updates.
+- **Client-Side UI Protection:** Configured with DOM event guards preventing casual text selection, element dragging, and right-click context menus.
+- **Zero-Touch Automated Deployment:** Pushing code to GitHub automatically builds a fresh Nginx Alpine container image, publishes it to Docker Hub, and triggers a Render cloud deployment.
 
 ---
 
-## Architecture & Design Overview
+## Software Design Patterns Implemented
+
+| Pattern | Category | Role in the Application |
+| :--- | :--- | :--- |
+| **Decorator** | Structural | Dynamically wraps base products (e.g., *Mechanical Keyboard*) with add-ons (`+ Gift Wrap`, `+ Express Shipping`) and recalculates pricing at runtime. |
+| **Command** | Behavioral | Encapsulates cart actions (`Add to Cart`) as executable objects, enabling a clean `Undo Last` rollback stack. |
+| **Builder** | Creational | Constructs complex order receipts (`Order ID`, customer details, decorated line items, final total, initial state) step-by-step. |
+| **Strategy** | Behavioral | Swaps pricing algorithms dynamically at checkout (Standard Pricing vs. `10% Festive Discount`). |
+| **Facade** | Structural | Simplifies multi-step checkout validation, discount calculation, order creation, and cart reset behind a single `Place Order via Facade` trigger. |
+| **State** | Behavioral | Enforces sequential order lifecycle transitions (`PLACED` → `PACKED` → `SHIPPED` → `DELIVERED`) and locks completed orders. |
+| **Observer** | Behavioral | Automatically notifies the execution log terminal and updates the Order History tracker whenever order states change. |
+
+---
+
+## DevOps & CI/CD Pipeline
+
+This project follows a containerized continuous delivery workflow:
+
+```text
+Ubuntu Local Dev ──▶ GitHub Push (v3-spring-boot) ──▶ GitHub Actions Runner
+                                                             │
+                                        ┌────────────────────┴────────────────────┐
+                                        ▼                                         ▼
+                             Builds Alpine Nginx Image                  Pings Render Deploy Hook
+                             & Pushes to Docker Hub                     & Updates Live HTTPS Site
+```
+
+### Tech Stack
+- **Frontend Engine:** HTML5, CSS3, Vanilla JavaScript (ES6+)
+- **Web Server & Container:** Nginx (`nginx:alpine`), Docker
+- **Container Registry:** Docker Hub (`tharsh006/my-app:latest`)
+- **CI/CD Automation:** GitHub Actions
+- **Cloud Hosting:** Render Web Services
+
+---
+
+## 🛠️ Running Locally with Docker
+
+You can pull and run the exact production container on any machine with Docker installed:
+
+```bash
+# Pull the latest image from Docker Hub
+docker pull tharsh006/my-app:latest
+
+# Run the container on port 8080
+docker run -d --name ecommerce-engine -p 8080:80 tharsh006/my-app:latest
+```
+
+Then open **`http://localhost:8080`** in your browser.
+
+---
+
+## Project Structure
 
 ```text
 Modular-E-Commerce-Order-Processing-Engine/
-├── src/
-│   ├── models/
-│   │   ├── Product.java          # Decorator pattern for composable product add-ons
-│   │   ├── User.java             # Factory Method & Singleton app configuration
-│   │   └── Order.java            # Builder pattern & State-driven order lifecycle
-│   ├── services/
-│   │   ├── CartCommand.java      # Command pattern with undo stack for cart operations
-│   │   ├── Validator.java        # Chain of Responsibility for pre-checkout checks
-│   │   ├── DiscountStrategy.java # Strategy pattern for runtime discount algorithms
-│   │   ├── OrderObserver.java    # Observer pattern for automated status notifications
-│   │   └── PaymentAdapter.java   # Adapter pattern isolating third-party payment SDKs
-│   ├── controllers/
-│   │   └── CheckoutFacade.java   # Façade orchestrating validation, billing & state updates
-│   └── Main.java                 # Lightweight HTTP server, REST endpoints & web dashboard
-└── .gitignore
+├── .github/
+│   └── workflows/
+│       └── deploy.yml          # Automated Docker build, push & Render deploy pipeline
+├── my-render-app/
+│   ├── Dockerfile              # Lightweight Nginx Alpine container definition
+│   └── index.html              # Interactive E-Commerce Design Pattern Engine UI
+├── src/                        # Core Java / Spring Boot backend architecture
+├── pom.xml                     # Maven project configuration
+└── README.md                   # Project documentation
 ```
 
-| Pattern | Component | Engineering Purpose |
-| :--- | :--- | :--- |
-| **Façade** | `CheckoutFacade` | Exposes a single `placeOrder()` entry point over multi-step checkout logic. |
-| **Builder** | `Order.OrderBuilder` | Constructs complex `Order` instances cleanly without telescoping constructors. |
-| **Decorator** | `ProductDecorator` | Wraps `BaseProduct` instances dynamically to compute stacked costs and descriptions. |
-| **Strategy** | `DiscountStrategy` | Decouples pricing calculations from order models for easy promo expansion. |
-| **Chain of Responsibility** | `Validator` | Chains independent validation handlers (`StockValidator` → `FraudValidator`). |
-| **Command** | `CartCommand` | Turns cart actions into objects to support `undoLast()` state rollback. |
-| **State** | `Order.OrderState` | Enforces valid order status transitions without conditional branching. |
-| **Observer** | `OrderObserver` | Broadcasts order status changes to decoupled notification channels. |
-| **Adapter** | `PaymentAdapter` | Standardizes third-party gateway APIs behind a uniform `pay()` contract. |
-| **Factory & Singleton** | `UserFactory`, `AppConfigSingleton` | Centralizes user instantiation and global store configuration. |
-
 ---
 
-## Quick Start
+## Author
 
-### Prerequisites
-- **Java Development Kit (JDK) 17+**
-
-### Build & Run
-```bash
-mkdir -p bin
-javac -d bin src/models/*.java src/services/*.java src/controllers/*.java src/Main.java
-java -cp bin Main
-```
-Open **`http://localhost:8080`** in your browser.
-
----
-
-## REST API Endpoints
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | Serves the interactive order-processing dashboard |
-| `POST` | `/api/cart/add` | Adds a base or decorated product to the cart |
-| `POST` | `/api/cart/undo` | Reverts the most recent cart addition |
-| `POST` | `/api/checkout` | Validates, processes payment, and initializes an order |
-| `POST` | `/api/orders/advance` | Transitions an active order to its next lifecycle state |
-
----
-
-## Future Roadmap
-
-- [ ] **Database Persistence:** Migrate in-memory storage to PostgreSQL / MySQL using JDBC or Spring Data JPA.
-- [ ] **Spring Boot Migration:** Port the embedded `HttpServer` to Spring Boot for production-grade dependency injection, validation, and OpenAPI docs.
-- [ ] **Multi-Gateway & Refund Support:** Add Stripe and Cash-on-Delivery adapters alongside a `CancelledState` refund workflow.
-- [ ] **Product Bundles:** Introduce a Composite pattern catalog for bundled combo deals.
-- [ ] **Authentication & RBAC:** Add JWT authentication and a Protection Proxy for admin-only fulfillment actions.
-- [ ] **Automated Test Suite:** Add JUnit 5 unit and integration tests for all service pipelines.
+**Tarrsan Vijay**  
+- GitHub: [@tharsh006](https://github.com)  
+- Live Deployment: [my-app-latest-6117.onrender.com](https://onrender.com)
