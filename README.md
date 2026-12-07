@@ -1,25 +1,52 @@
-# Modular E-Commerce & Order Processing Engine (v3.0)
+# Modular E-Commerce & Order Processing Engine
 
-An enterprise-grade, real-time e-commerce backend and order-processing dashboard built with **Spring Boot 3**, **Spring Data JPA (H2/PostgreSQL)**, and **Server-Sent Events (SSE)**. Engineered around **MVC architecture** and **Gang of Four (GoF) Design Patterns**, the system decouples product customization, undoable carts, fraud validation, multi-gateway payments, and event-driven fulfillment.
+A production-grade backend and order-processing dashboard built with **Java 17**, **Spring Boot 3**, **Spring Security (JWT RBAC)**, **Spring Data JPA (PostgreSQL / H2)**, **Server-Sent Events (SSE)**, and **Docker Compose**, leveraging MVC design and 11 GoF design patterns for extensible workflows.
 
-## Key Capabilities
-- **Spring Boot 3 & RESTful API:** Clean dependency injection (`@Service`, `@RestController`), Jackson JSON serialization, and concurrent session management.
-- **SQL Persistence (Spring Data JPA):** ACID-compliant order storage backed by an embedded H2 SQL database (`/h2-console`) and ready for PostgreSQL.
-- **Real-Time Live Event Stream (SSE):** Pushes live order transitions (`SHIPPED` → `DELIVERED` / `CANCELLED`) to connected clients via `/api/events`.
-- **Automated Fulfillment Scheduler:** Background worker automatically advances shipped orders to delivered status in real time.
-- **Design Pattern Core:** Façade, Builder, Decorator, Composite, Strategy, Chain of Responsibility, Command, State, Observer, Adapter, and Factory.
+---
 
-## Quick Start
+## Architecture & Engineering Highlights
 
-### Run Locally with Maven
-```bash
-mvn spring-boot:run
+- **Stateless Security & RBAC:** JWT authentication (`JwtService`) with role-based protection (`ROLE_CUSTOMER` vs. `ROLE_ADMIN`).
+- **Real-Time Event Streaming (SSE):** Persistent `/api/events` stream (`SseEmitter`) broadcasting live order status transitions.
+- **Automated Background Fulfillment:** Non-blocking `ScheduledExecutorService` simulating asynchronous delivery.
+- **Dual SQL Persistence:** Embedded **H2** for local development and **PostgreSQL 16** via Docker Compose.
+- **Extensible Domain Core:** Utilizes Façade, Builder, Decorator, Composite, Strategy, Chain of Responsibility, Command, State, Observer, Adapter, and Factory patterns.
+- **Observability & API Docs:** Swagger / OpenAPI UI (`/swagger-ui.html`), Actuator health probes, and JUnit 5 + `MockMvc` tests.
+
+---
+
+## Project Structure
+
+```text
+Modular-E-Commerce-Order-Processing-Engine/
+├── src/
+│   ├── main/java/com/ecommerce/engine/
+│   │   ├── controller/      # AuthController & OrderController
+│   │   ├── model/           # OrderEntity (JPA)
+│   │   ├── repository/      # OrderJpaRepository
+│   │   ├── security/        # JwtService & SecurityConfig
+│   │   ├── service/         # OrderEngineService (GoF, SSE, Scheduler)
+│   │   └── EngineApplication.java
+│   └── test/java/com/ecommerce/engine/
+│       └── EngineIntegrationTest.java
+├── Dockerfile               # Multi-stage Temurin 17 JRE build
+├── docker-compose.yml       # App + PostgreSQL 16 stack
+└── pom.xml
 ```
-- **Dashboard:** `http://localhost:8080`
-- **H2 Database Console:** `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:file:./data/ecommercedb`, User: `sa`, Password: *(blank)*)
 
-### Run with Docker
-```bash
-docker build -t ecommerce-engine:3.0 .
-docker run -p 8080:8080 ecommerce-engine:3.0
-```
+---
+
+## Quick Start & Endpoints
+
+- **Docker Compose Stack:** `docker compose up --build`
+- **Local Dev (H2):** `mvn spring-boot:run`
+- **Tests:** `mvn test`
+
+| Service / Endpoint | URL | Access |
+| :--- | :--- | :--- |
+| **Interactive Dashboard** | `http://localhost:8080` | Public |
+| **Swagger / OpenAPI UI** | `http://localhost:8080/swagger-ui.html` | Public |
+| **Actuator Health Check** | `http://localhost:8080/actuator/health` | Public |
+| **H2 Database Console** | `http://localhost:8080/h2-console` | Local Dev |
+
+Core REST endpoints include `/api/auth/login`, `/api/events` (SSE), cart and checkout operations, and admin order advancement/cancellation.
