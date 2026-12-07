@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 public class Main {
     private static final List<Product> cart = new ArrayList<>();
     private static final CartCommand.CartInvoker invoker = new CartCommand.CartInvoker();
-    private static final Map<String, Order> ordersDb = new HashMap<>();
+    private static final Map<String, Order> ordersDb = new LinkedHashMap<>();
     private static int orderCounter = 100;
 
     public static void main(String[] args) throws IOException {
@@ -25,6 +25,7 @@ public class Main {
         server.createContext("/api/cart/undo", Main::handleUndoCart);
         server.createContext("/api/checkout", Main::handleCheckout);
         server.createContext("/api/orders/advance", Main::handleAdvance);
+        server.createContext("/api/orders", Main::handleListOrders);
 
         server.setExecutor(null);
         server.start();
@@ -54,6 +55,12 @@ public class Main {
         DiscountStrategy strategy = "true".equals(body.get("festive_discount"))
                 ? new DiscountStrategy.FestiveDiscount() : new DiscountStrategy.NoDiscount();
 
+        PaymentAdapter adapter = switch (body.getOrDefault("gateway", "razorpay")) {
+            case "stripe" -> new PaymentAdapter.StripeAdapter(new PaymentAdapter.StripeSDK());
+            case "cod" -> new PaymentAdapter.CashOnDeliveryAdapter();
+            default -> new PaymentAdapter.RazorpayAdapter(new PaymentAdapter.RazorpaySDK());
+        };
+
         Order order = new Order.OrderBuilder("ORD-" + orderCounter, user)
                 .setItems(cart)
                 .withDiscount(strategy)
@@ -61,13 +68,14 @@ public class Main {
                 .build();
 
         CheckoutFacade facade = new CheckoutFacade(
-                new PaymentAdapter.RazorpayAdapter(new PaymentAdapter.RazorpaySDK()),
+                adapter,
                 new Validator.StockValidator(new Validator.FraudValidator(null))
         );
 
         boolean success = facade.placeOrder(order);
         if (success) {
             ordersDb.put(order.getOrderId(), order);
+            OrderRepository.saveAll(ordersDb.values());
             cart.clear();
             invoker.clearHistory();
         }
@@ -81,9 +89,20 @@ public class Main {
         Order order = ordersDb.get(body.get("order_id"));
         if (order == null) { sendJson(ex, "{\"error\":\"Not found\"}"); return; }
         order.advanceStatus();
+        OrderRepository.saveAll(ordersDb.values());
         String logsJson = order.logs.stream().map(s -> "\"" + escape(s) + "\"").collect(Collectors.joining(",", "[", "]"));
         sendJson(ex, String.format("{\"order_id\":\"%s\",\"status\":\"%s\",\"logs\":%s}",
                 order.getOrderId(), order.getStatus(), logsJson));
+    }
+
+    private static void handleListOrders(HttpExchange ex) throws IOException {
+        List<Map<String, String>> rows = OrderRepository.loadHistory();
+        String json = rows.stream()
+                .map(r -> String.format("{\"order_id\":\"%s\",\"customer\":\"%s\",\"total\":\"%s\",\"status\":\"%s\",\"items\":\"%s\"}",
+                        escape(r.get("order_id")), escape(r.get("customer")), escape(r.get("total")),
+                        escape(r.get("status")), escape(r.get("items"))))
+                .collect(Collectors.joining(",", "[", "]"));
+        sendJson(ex, "{\"orders\":" + json + "}");
     }
 
     private static String cartToJson() {
@@ -127,9 +146,9 @@ public class Main {
         <!DOCTYPE html>
         <html>
         <head>
-            <title>Design Patterns E-Commerce Demo</title>
+            <title>Modular E-Commerce Engine</title>
             <style>
-                body { font-family: system-ui, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 20px; background: #f8fafc; color: #1e293b; }
+                body { font-family: system-ui, sans-serif; max-width: 960px; margin: 30px auto; padding: 0 20px; background: #f8fafc; color: #1e293b; }
                 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
                 .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
                 h2 { margin-top: 0; font-size: 1.1rem; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
@@ -137,52 +156,43 @@ public class Main {
                 button.secondary { background: #64748b; }
                 button.success { background: #16a34a; }
                 input, select { width: 100%; padding: 8px; margin: 6px 0; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
-                .log-box { background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 0.9rem; min-height: 120px; }
+                .log-box { background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 0.9rem; min-height: 110px; }
                 .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; background: #dbeafe; color: #1e40af; }
+                table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+                th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
             </style>
         </head>
-        <body>
-            <h1>Modular E-Commerce Engine (Design Patterns Demo)</h1>
+        <body onload="loadHistory()">
+            <h1>Modular E-Commerce & Order Processing Engine</h1>
             <div class="grid">
                 <div class="card">
-                    <h2>1. Decorator (Module 3) + Command (Module 5)</h2>
+                    <h2>1. Product Customizer & Cart</h2>
                     <select id="prodSelect">
                         <option value="Mechanical Keyboard|3000">Mechanical Keyboard (₹3000)</option>
                         <option value="Wireless Mouse|1500">Wireless Mouse (₹1500)</option>
                         <option value="Gaming Monitor|25000">Gaming Monitor (₹25000)</option>
                         <option value="Luxury Workstation|120000">Luxury Workstation (₹120000 - Fraud Check)</option>
                     </select>
-                    <label><input type="checkbox" id="giftWrap"> + Gift Wrap Decorator (₹50)</label><br>
-                    <label><input type="checkbox" id="expressShip"> + Express Shipping Decorator (₹120)</label><br>
-                    <button onclick="addItem()">Add to Cart (Command)</button>
+                    <label><input type="checkbox" id="giftWrap"> + Gift Wrap (₹50)</label><br>
+                    <label><input type="checkbox" id="expressShip"> + Express Shipping (₹120)</label><br>
+                    <button onclick="addItem()">Add to Cart</button>
                     <button class="secondary" onclick="undoCart()">Undo Last</button>
                     <ul id="cartList"></ul>
                 </div>
                 <div class="card">
-                    <h2>2. Builder, Strategy & Façade (Modules 2, 4, 6)</h2>
+                    <h2>2. Checkout & Fulfillment</h2>
                     <input type="text" id="custName" placeholder="Customer Name" value="Aarav">
-                    <label><input type="checkbox" id="festive"> Apply Festive 10% Discount (Strategy)</label><br>
-                    <button class="success" onclick="placeOrder()">Place Order via Façade</button>
-                    <div id="orderControl" style="margin-top:15px; display:none;">
-                        Order: <strong id="activeOrderId"></strong> | Status: <span class="badge" id="orderStatus"></span><br>
-                        <button onclick="advanceOrder()">Advance State (State + Observer)</button>
-                    </div>
-                </div>
-            </div>
-            <div class="card" style="margin-top:20px;">
-                <h2>3. Live Pattern Execution Logs</h2>
-                <div class="log-box" id="logs">Waiting for actions...</div>
-            </div>
-            <script>
-                let currentOrderId = null;
-                function renderCart(items) {
-                    document.getElementById('cartList').innerHTML = items.map(i => `<li>${i.desc} — <b>₹${i.cost}</b></li>`).join('');
-                }
-                async function addItem() {
-                    const [name, price] = document.getElementById('prodSelect').value.split('|');
-                    const res = await fetch('/api/cart/add', {
-                        method: 'POST', body: JSON.stringify({
-                            name, price: parseFloat(price),
+                    <select id="gatewaySelect">
+                        <option value="razorpay">Razorpay (UPI)</option>
+let currentOrderId = null;
+function renderCart(items) {
+document.getElementById('cartList').innerHTML = items.map(i => <li>${i.desc} — <b>₹${i.cost}</b></li>).join('');
+}
+async function addItem() {
+const [name, price] = document.getElementById('prodSelect').value.split('|');
+const res = await fetch('/api/cart/add', {
+method: 'POST', body: JSON.stringify({
+name, price: parseFloat(price),
 gift_wrap: document.getElementById('giftWrap').checked,
 express_shipping: document.getElementById('expressShip').checked
 })
@@ -197,6 +207,7 @@ async function placeOrder() {
 const res = await fetch('/api/checkout', {
 method: 'POST', body: JSON.stringify({
 customer_name: document.getElementById('custName').value,
+gateway: document.getElementById('gatewaySelect').value,
 festive_discount: document.getElementById('festive').checked
 })
 });
@@ -209,6 +220,7 @@ document.getElementById('orderControl').style.display = 'block';
 document.getElementById('activeOrderId').innerText = data.order_id;
 document.getElementById('orderStatus').innerText = data.status;
 renderCart([]);
+loadHistory();
 }
 }
 async function advanceOrder() {
@@ -219,6 +231,15 @@ const data = await res.json();
 document.getElementById('orderStatus').innerText = data.status;
 document.getElementById('logs').innerHTML = data.logs.join('
 ');
+loadHistory();
+}
+async function loadHistory() {
+const res = await fetch('/api/orders');
+const data = await res.json();
+if (!data.orders.length) return;
+document.getElementById('historyBody').innerHTML = data.orders.map(o =>
+<tr><td><b>${o.order_id}</b></td><td>${o.customer}</td><td>${o.items}</td><td>₹${o.total}</td><td><span class="badge">${o.status}</span></td></tr>
+).join('');
 }
 
 
