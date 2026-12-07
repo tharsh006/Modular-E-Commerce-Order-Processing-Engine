@@ -1,12 +1,8 @@
 # Modular E-Commerce & Container Engine
 
-[![Live Demo](https://shields.io)](https://onrender.com)
-[![Docker Hub](https://shields.io)](https://docker.com)
-[![CI/CD](https://shields.io)](#devops--cicd-pipeline)
-
 An interactive, cloud-deployed **E-Commerce Order Processing Engine** engineered to demonstrate core **Software Design Patterns** in real time, backed by a fully automated **Docker + GitHub Actions + Render** CI/CD delivery pipeline.
 
-**Live Application:** [https://onrender.com](https://onrender.com)  
+**Live Application:** [https://my-app-latest-6117.onrender.com/)  
 *(Note: Hosted on Render's Free Tier—if inactive for 15+ minutes, the initial load may take ~30–50 seconds while the container wakes up.)*
 
 ---
@@ -57,7 +53,7 @@ Ubuntu Local Dev ──▶ GitHub Push (v3-spring-boot) ──▶ GitHub Actions
 
 ---
 
-## 🛠️ Running Locally with Docker
+## Running Locally with Docker
 
 You can pull and run the exact production container on any machine with Docker installed:
 
