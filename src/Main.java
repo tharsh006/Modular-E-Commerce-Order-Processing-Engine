@@ -25,16 +25,29 @@ public class Main {
         server.createContext("/api/cart/undo", Main::handleUndoCart);
         server.createContext("/api/checkout", Main::handleCheckout);
         server.createContext("/api/orders/advance", Main::handleAdvance);
+        server.createContext("/api/orders/cancel", Main::handleCancel);
         server.createContext("/api/orders", Main::handleListOrders);
 
         server.setExecutor(null);
         server.start();
-        System.out.println("Design Patterns E-Commerce Engine running at http://localhost:8080");
+        System.out.println("Modular E-Commerce Engine running at http://localhost:8080");
     }
 
     private static void handleAddCart(HttpExchange ex) throws IOException {
         Map<String, String> body = parseSimpleJson(readBody(ex));
-        Product p = new Product.BaseProduct(body.get("name"), Double.parseDouble(body.get("price")));
+        String name = body.get("name");
+        double price = Double.parseDouble(body.get("price"));
+
+        Product p;
+        if ("WFH Combo Bundle".equals(name)) {
+            Product.ProductBundle bundle = new Product.ProductBundle("WFH Combo Bundle", 500.0);
+            bundle.add(new Product.BaseProduct("Mechanical Keyboard", 3000.0));
+            bundle.add(new Product.BaseProduct("Wireless Mouse", 1500.0));
+            p = bundle;
+        } else {
+            p = new Product.BaseProduct(name, price);
+        }
+
         if ("true".equals(body.get("gift_wrap"))) p = new Product.GiftWrapDecorator(p);
         if ("true".equals(body.get("express_shipping"))) p = new Product.ExpressShippingDecorator(p);
 
@@ -89,6 +102,17 @@ public class Main {
         Order order = ordersDb.get(body.get("order_id"));
         if (order == null) { sendJson(ex, "{\"error\":\"Not found\"}"); return; }
         order.advanceStatus();
+        OrderRepository.saveAll(ordersDb.values());
+        String logsJson = order.logs.stream().map(s -> "\"" + escape(s) + "\"").collect(Collectors.joining(",", "[", "]"));
+        sendJson(ex, String.format("{\"order_id\":\"%s\",\"status\":\"%s\",\"logs\":%s}",
+                order.getOrderId(), order.getStatus(), logsJson));
+    }
+
+    private static void handleCancel(HttpExchange ex) throws IOException {
+        Map<String, String> body = parseSimpleJson(readBody(ex));
+        Order order = ordersDb.get(body.get("order_id"));
+        if (order == null) { sendJson(ex, "{\"error\":\"Not found\"}"); return; }
+        order.cancelOrder();
         OrderRepository.saveAll(ordersDb.values());
         String logsJson = order.logs.stream().map(s -> "\"" + escape(s) + "\"").collect(Collectors.joining(",", "[", "]"));
         sendJson(ex, String.format("{\"order_id\":\"%s\",\"status\":\"%s\",\"logs\":%s}",
@@ -152,9 +176,10 @@ public class Main {
                 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
                 .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
                 h2 { margin-top: 0; font-size: 1.1rem; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
-                button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin-top: 8px; }
+                button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin-top: 8px; margin-right: 4px; }
                 button.secondary { background: #64748b; }
                 button.success { background: #16a34a; }
+                button.danger { background: #dc2626; }
                 input, select { width: 100%; padding: 8px; margin: 6px 0; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
                 .log-box { background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 0.9rem; min-height: 110px; }
                 .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; background: #dbeafe; color: #1e40af; }
@@ -166,24 +191,11 @@ public class Main {
             <h1>Modular E-Commerce & Order Processing Engine</h1>
             <div class="grid">
                 <div class="card">
-                    <h2>1. Product Customizer & Cart</h2>
-                    <select id="prodSelect">
-                        <option value="Mechanical Keyboard|3000">Mechanical Keyboard (₹3000)</option>
-                        <option value="Wireless Mouse|1500">Wireless Mouse (₹1500)</option>
-                        <option value="Gaming Monitor|25000">Gaming Monitor (₹25000)</option>
-                        <option value="Luxury Workstation|120000">Luxury Workstation (₹120000 - Fraud Check)</option>
-                    </select>
-                    <label><input type="checkbox" id="giftWrap"> + Gift Wrap (₹50)</label><br>
-                    <label><input type="checkbox" id="expressShip"> + Express Shipping (₹120)</label><br>
-                    <button onclick="addItem()">Add to Cart</button>
-                    <button class="secondary" onclick="undoCart()">Undo Last</button>
-                    <ul id="cartList"></ul>
-                </div>
-                <div class="card">
-                    <h2>2. Checkout & Fulfillment</h2>
-                    <input type="text" id="custName" placeholder="Customer Name" value="Aarav">
-                    <select id="gatewaySelect">
-                        <option value="razorpay">Razorpay (UPI)</option>
+Use code with caution.
+1. Product Customizer & Cart
+
+Mechanical Keyboard (₹3000)
+
 let currentOrderId = null;
 function renderCart(items) {
 document.getElementById('cartList').innerHTML = items.map(i => <li>${i.desc} — <b>₹${i.cost}</b></li>).join('');
@@ -225,6 +237,16 @@ loadHistory();
 }
 async function advanceOrder() {
 const res = await fetch('/api/orders/advance', {
+method: 'POST', body: JSON.stringify({ order_id: currentOrderId })
+});
+const data = await res.json();
+document.getElementById('orderStatus').innerText = data.status;
+document.getElementById('logs').innerHTML = data.logs.join('
+');
+loadHistory();
+}
+async function cancelOrder() {
+const res = await fetch('/api/orders/cancel', {
 method: 'POST', body: JSON.stringify({ order_id: currentOrderId })
 });
 const data = await res.json();

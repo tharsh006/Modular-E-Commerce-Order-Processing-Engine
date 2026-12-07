@@ -1,5 +1,9 @@
 package models;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
 public interface Product {
     String getDescription();
     double getCost();
@@ -14,6 +18,29 @@ public interface Product {
         }
         public String getDescription() { return name; }
         public double getCost() { return price; }
+    }
+
+    class ProductBundle implements Product {
+        private final String bundleName;
+        private final double bundleDiscount;
+        private final List<Product> items = new ArrayList<>();
+
+        public ProductBundle(String bundleName, double bundleDiscount) {
+            this.bundleName = bundleName;
+            this.bundleDiscount = bundleDiscount;
+        }
+
+        public void add(Product product) { items.add(product); }
+
+        public String getDescription() {
+            String inner = items.stream().map(Product::getDescription).collect(Collectors.joining(" + "));
+            return bundleName + " [" + inner + "]";
+        }
+
+        public double getCost() {
+            double total = items.stream().mapToDouble(Product::getCost).sum();
+            return Math.max(0, total - bundleDiscount);
+        }
     }
 
     abstract class ProductDecorator implements Product {
@@ -33,4 +60,3 @@ public interface Product {
         public double getCost() { return product.getCost() + 120.0; }
     }
 }
-

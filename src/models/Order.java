@@ -8,18 +8,33 @@ import java.util.List;
 public class Order {
     public interface OrderState {
         void next(Order order);
+        void cancel(Order order);
     }
 
     public static class PendingState implements OrderState {
         public void next(Order order) { order.setState(new ShippedState(), "SHIPPED"); }
+        public void cancel(Order order) {
+            order.logs.add("[Refund] Initiated full refund of ₹" + order.calculateTotal());
+            order.setState(new CancelledState(), "CANCELLED");
+        }
     }
 
     public static class ShippedState implements OrderState {
         public void next(Order order) { order.setState(new DeliveredState(), "DELIVERED"); }
+        public void cancel(Order order) {
+            order.logs.add("[Refund] Return pickup scheduled & refund of ₹" + order.calculateTotal() + " initiated.");
+            order.setState(new CancelledState(), "CANCELLED");
+        }
     }
 
     public static class DeliveredState implements OrderState {
         public void next(Order order) { order.logs.add("[State] Order already delivered."); }
+        public void cancel(Order order) { order.logs.add("[State] Cannot cancel a delivered order."); }
+    }
+
+    public static class CancelledState implements OrderState {
+        public void next(Order order) { order.logs.add("[State] Cannot advance a cancelled order."); }
+        public void cancel(Order order) { order.logs.add("[State] Order is already cancelled."); }
     }
 
     private final String orderId;
@@ -50,6 +65,7 @@ public class Order {
     }
 
     public void advanceStatus() { state.next(this); }
+    public void cancelOrder() { state.cancel(this); }
 
     public double calculateTotal() {
         double subtotal = items.stream().mapToDouble(Product::getCost).sum();
@@ -65,4 +81,3 @@ public class Order {
         public Order build() { return order; }
     }
 }
-
